@@ -120,7 +120,7 @@ svg.gameSvg{width:100%;height:100%;display:block}
 .popup-frame{width:320px;max-width:calc(100% - 32px);margin:24px auto 0;background:#fff;border-radius:20px;filter:drop-shadow(0 4px 20px rgba(0,0,0,.05));padding:20px 16px 24px;text-align:center}
 .art-box{width:216px;height:243px;margin:0 auto;overflow:hidden;display:flex;align-items:center;justify-content:center}
 .art-box .result-svg{width:100%;height:100%;display:block}
-.score-desc{background:var(--sec-bg);border-radius:12px;padding:12px 16px;font-weight:700;font-size:13px;color:var(--text-label);max-width:270px;margin:10px auto 0;white-space:pre-line}
+.score-desc{background:var(--sec-bg);border-radius:12px;padding:12px 16px;font-weight:700;font-size:13px;line-height:19px;color:var(--text-label);max-width:270px;margin:10px auto 0;white-space:pre-line;text-align:center;word-break:keep-all}
 .score-wrap{display:flex;align-items:flex-end;justify-content:center;gap:4px;margin-top:14px}
 .score-number{font-size:60px;font-weight:900;line-height:1;letter-spacing:-1px;
   background:linear-gradient(180deg,var(--title-start) 0%, var(--title-via) 82.2%, var(--title-end) 100%);
@@ -645,7 +645,7 @@ svg.gameSvg{width:100%;height:100%;display:block}
   window.__OGOGBridgeMockConfig = {
     bridgeVersion: "1.0.0",
     login: { isLogin: true, channel: "WEB" },
-    participation: { remainingCount: 4, playable: true, bestScore: 0 },
+    participation: { remainingCount: 3, playable: true, bestScore: 0 },
     adExtra: { placementId: "MINIGAME_EXTRA_PLAY" },
     flowPolicy: { shareExtraChance: true, adExtraChance: true },
     benefitPolicies: [
@@ -660,10 +660,19 @@ svg.gameSvg{width:100%;height:100%;display:block}
     ]
   };
 </script>
-<script
-  src="https://dev.ogog.kr/resources/js/ogogbridge/ogogbridge-1.0.0.mock.js"
-  data-ogog-bridge-mock="true"
-></script>
+<script>
+/* OGOG 사내 도메인에서만 approved mock을 불러옵니다.
+   GitHub Pages·일반 모바일 브라우저에서는 외부 사내망 요청을 생략해
+   초기 화면이 "확인 중" 상태로 오래 멈추지 않도록 합니다. */
+(function loadApprovedBridgeOnlyOnOgog(){
+  const isOgogDomain=/^(dev\.ogog\.kr|.*\.ogog\.kr)$/i.test(location.hostname);
+  if(!isOgogDomain) return;
+  const script=document.createElement('script');
+  script.src='https://dev.ogog.kr/resources/js/ogogbridge/ogogbridge-1.0.0.mock.js';
+  script.dataset.ogogBridgeMock='true';
+  document.head.appendChild(script);
+})();
+</script>
 
 <script>
 /* ─────────────────────────────────────
@@ -708,7 +717,7 @@ const brands={
  }
 };
 const brandOrder=['krispy','lot','kfc','bk'];
-const brandMaxScores={ krispy:50, lot:80, kfc:120, bk:150 };
+const brandMaxScores={ krispy:100, lot:100, kfc:100, bk:100 };
 let selected=brandOrder[0], missionIndex=0, missionResults=[], heroTimer=null, drawing=false, pts=[], timer=null, startTime=0, lastScore=0, started=false;
 const $=id=>document.getElementById(id);
 
@@ -893,7 +902,7 @@ function composeInner(key,traceOverrideHTML){
 function fullArtSVG(key,traceOverrideHTML,cls){
   const b=brands[key];
   const lines=(b.guides||[]).map(g=>`<path d="${g}" fill="none" stroke="rgba(0,0,0,.22)" stroke-width="5" stroke-linecap="round" opacity=".5"/>`).join('');
-  const seamCover = key==='lot' ? '<path d="M88 150 L232 150" fill="none" stroke="#3d332c" stroke-width="8" stroke-linecap="round"/>' : '';
+  const seamCover = ''; // 감자튀김 결과 화면의 봉지 상단 불필요한 가로선 제거
   const inner=composeInner(key,traceOverrideHTML)+seamCover+lines+(b.decor||'');
   return `<svg class="${cls||''}" viewBox="0 0 320 360">${inner}</svg>`;
 }
@@ -1152,8 +1161,14 @@ function computeMetrics(){
 
   let minX=Infinity,maxX=-Infinity,minY=Infinity,maxY=-Infinity;
   pts.forEach(p=>{ if(p.x<minX)minX=p.x; if(p.x>maxX)maxX=p.x; if(p.y<minY)minY=p.y; if(p.y>maxY)maxY=p.y; });
+  let tMinX=Infinity,tMaxX=-Infinity,tMinY=Infinity,tMaxY=-Infinity;
+  target.forEach(p=>{ if(p.x<tMinX)tMinX=p.x; if(p.x>tMaxX)tMaxX=p.x; if(p.y<tMinY)tMinY=p.y; if(p.y>tMaxY)tMaxY=p.y; });
+  const bboxW=maxX-minX, bboxH=maxY-minY;
+  const targetBBoxW=tMaxX-tMinX, targetBBoxH=tMaxY-tMinY;
+  const widthRatio=targetBBoxW>0 ? bboxW/targetBBoxW : 1;
+  const heightRatio=targetBBoxH>0 ? bboxH/targetBBoxH : 1;
 
-  return { score, coverageRatio, precisionRatio, userLen, targetLen, areaRatio, bboxW:maxX-minX, bboxH:maxY-minY, ptsCount:pts.length };
+  return { score, coverageRatio, precisionRatio, userLen, targetLen, areaRatio, bboxW, bboxH, widthRatio, heightRatio, ptsCount:pts.length };
 }
 function score(){
   lastMetrics=computeMetrics();
@@ -1194,57 +1209,59 @@ async function finish(){
 
 /* ── 화면 #3 결과 ── */
 function shapeQualityComment(key,s,areaRatio){
-  const c={
-   kfc:[
-     [15,'구석기 시대 돌도끼 같아요.'],
-     [30,'음... 새우깡이라고 하면 반은 믿겠어요.'],
-     [45,'닭다리인지 아메바인지 모르겠지만 꿈틀거리는 느낌은 나요.'],
-     [60,'닭다리가 세탁기를 한 번 돌고 나온 것 같아요.'],
-     [72,'닭다리 같기도 하고 아닌 것 같기도 해요. 아직 삐뚤빼뚤해요.'],
-     [82,{ big:'사료를 너무 먹은 닭다리예요.', small:'윤곽은 닭다리인데 다이어트를 심하게 한 닭다리네요.' }],
-     [90,'오! 제법 닭다리 티가 나네요.'],
-     [97,'먹음직스러운 닭다리예요! 바삭함이 느껴져요.'],
-     [100,'완벽해요! 셰프도 인정할 닭다리입니다.']
-   ],
-   bk:[
-     [15,'찌그러진 깔때기 같아요.'],
-     [30,'콘이 폭우에 젖어서 흐물흐물해졌어요.'],
-     [45,'콘인지 나팔인지 헷갈려요.'],
-     [60,'콘이 아직 많이 삐뚤어요.'],
-     [72,'삼각형 느낌은 나지만 옆으로 살짝 기울었어요.'],
-     [82,'콘 모양이 보이긴 하는데 한쪽이 찌그러졌어요.'],
-     [90,'바삭한 콘에 가까워지고 있어요!'],
-     [97,'매장에서 바로 나온 콘 같아요!'],
-     [100,'완벽한 와플콘이에요!']
-   ],
-   lot:[
-     [15,'찌그러진 종이컵 같아요.'],
-     [30,'봉지가 옆으로 넘어갔어요.'],
-     [45,'봉지가 이상하게 접혔어요.'],
-     [60,'봉지가 아직 많이 비뚤어요.'],
-     [72,'봉지 모양이 보이지만 한쪽이 찌그러졌어요.'],
-     [82,'감자튀김은 담길 것 같은데 봉지가 살짝 기울었어요.'],
-     [90,'튼튼한 감자튀김 봉지에\n가까워지고 있어요!'],
-     [97,'매장에서 바로 받은 봉지 같아요!'],
-     [100,'완벽한 감자튀김 봉지예요!']
-   ],
-   krispy:[
-     [15,'타이어 자국에 가까워요.'],
-     [30,'바퀴 자국 같아요.'],
-     [45,'도넛이 자동차에 깔린 것처럼 찌그러졌어요.'],
-     [60,'도넛이 아직 많이 찌그러졌어요.'],
-     [72,'동글동글해지고 있지만 여전히 한쪽이 눌려있어요.'],
-     [82,'동그란 느낌은 나지만 아직 찌그러진 도넛이에요.'],
-     [90,'오리지널 도넛에 가까워지고 있어요!'],
-     [97,'매장에서 갓 나온 도넛 같아요!'],
-     [100,'완벽한 글레이즈드 도넛이에요!']
-   ]
+  const comments={
+    krispy:[
+      [10,'동그란 무언가가 탄생했네요.\n도넛까지는 조금 더!'],
+      [20,'도넛의 윤곽이\n살짝 보이기 시작했어요.'],
+      [30,'둥근 느낌이 조금만 더\n살아나면 좋겠어요.'],
+      [40,'도넛에 한 걸음 더\n가까워졌어요.'],
+      [50,'빵은 맞는데… 아직 도넛이라고 하기엔\n설득력이 부족해요.'],
+      [60,'도넛 후보에는 올랐습니다.\n아직 합격은 아니에요.'],
+      [70,'이제야 도넛다운 비율이\n보이기 시작했어요.'],
+      [80,'여기서 조금만 더 다듬으면\n고득점입니다.'],
+      [90,'오, 잘 그렸네요!\n누가 봐도 도넛입니다.'],
+      [Infinity,'도넛 장인 인정! 🍩']
+    ],
+    lot:[
+      [10,'감자튀김보다는\n현대미술에 가까워요.'],
+      [20,'봉투와 감자가\n조금씩 보이기 시작했어요.'],
+      [30,'감자튀김 느낌이\n조금 살아나고 있어요.'],
+      [40,'아직 감자튀김 느낌이\n조금 부족해요.'],
+      [50,'감자튀김보다는\n감자가 더 많이 보이네요.'],
+      [60,'감자튀김인 건 알겠는데\n아직 군침은 안 도네요.'],
+      [70,'봉투와 감자가\n제법 잘 어울리네요.'],
+      [80,'거의 다 왔어요.\n마지막 디테일이 아쉽네요.'],
+      [90,'이 정도면\n감자튀김 맞습니다!'],
+      [Infinity,'감자튀김 마스터 인정! 🍟']
+    ],
+    kfc:[
+      [10,'닭다리 찾기 미션부터\n시작해야겠어요. 😄'],
+      [20,'닭다리의 윤곽이\n조금 보입니다.'],
+      [30,'점점 닭다리처럼\n변하고 있어요.'],
+      [40,'닭다리 모양이 조금 더\n다듬어지면 좋겠어요.'],
+      [50,'닭다리의 영혼은 담겼지만\n아직 뼈가 부족해요.'],
+      [60,'닭다리라고 말해주면\n“아~” 할 정도예요.'],
+      [70,'조금만 다듬으면\n맛있어 보일 것 같아요.'],
+      [80,'이제는 닭다리처럼 보입니다.\n조금만 더!'],
+      [90,'먹고 싶을 만큼\n잘 그렸어요.'],
+      [Infinity,'치킨집 사장님이 탐낼 실력이에요. 🍗']
+    ],
+    bk:[
+      [10,'녹기 전에\n다시 한 번 그려볼까요?'],
+      [20,'아이스크림의 실루엣이\n조금 보여요.'],
+      [30,'콘과 아이스크림이\n조금씩 닮아갑니다.'],
+      [40,'아이스크림 느낌을\n조금 더 살려보세요.'],
+      [50,'아이스크림이 녹기 전 사진을\n참고해보세요.'],
+      [60,'아이스크림이라는 건 알겠어요.\n시원함은 조금 더!'],
+      [70,'한여름에 보면\n사 먹을 수도 있겠어요.'],
+      [80,'거의 완성됐어요.\n한 스푼이 아쉽네요.'],
+      [90,'시원해 보이는\n아이스크림이네요!'],
+      [Infinity,'오늘의 아이스크림 장인입니다! 🍦']
+    ]
   };
-  const entry=c[key].find(x=>s<=x[0])[1];
-  if(entry && typeof entry==='object' && !Array.isArray(entry)){
-    return areaRatio>=1 ? entry.big : entry.small;
-  }
-  return entry;
+  const list=comments[key] || comments.krispy;
+  const normalized=Number.isFinite(Number(s)) ? Number(s) : 0;
+  return list.find(([upper])=>normalized < upper)[1];
 }
 
 /* ─────────────────────────────────────
@@ -1253,20 +1270,34 @@ function shapeQualityComment(key,s,areaRatio){
    그린 경우엔 점수와 무관하게 그 상태를 그대로 짚어주는 코멘트를 먼저 보여주고,
    실제로 도안을 따라 그리려 한 시도에 대해서만 기존의 품질별 코멘트를 보여줍니다.
 ───────────────────────────────────── */
+function particleRo(word){
+  if(!word) return '로';
+  const ch=word.charCodeAt(word.length-1);
+  if(ch<0xAC00 || ch>0xD7A3) return '로';
+  const jong=(ch-0xAC00)%28;
+  return (jong===0 || jong===8) ? '로' : '으로';
+}
+function particleGa(word){
+  if(!word) return '가';
+  const ch=word.charCodeAt(word.length-1);
+  if(ch<0xAC00 || ch>0xD7A3) return '가';
+  return ((ch-0xAC00)%28===0) ? '가' : '이';
+}
 function degenerateComment(key,type){
   const item=(brands[key]&&brands[key].item)||'그림';
+  const ro=particleRo(item), ga=particleGa(item);
   const table={
     dot:[
-      key==='krispy' ? '이건 그냥 점 아닌가요?\n오리지널 도넛으로 안 보여요.' : `이건 그냥 점 아닌가요?\n${item}가 안 보여요.`,
+      key==='krispy' ? '이건 그냥 점 아닌가요?\n오리지널 도넛으로 안 보여요.' : `이건 그냥 점 아닌가요?\n${item}${ga} 안 보여요.`,
       '어.. 점 하나 찍고 끝내신거죠?\n도안을 따라 쭉 그려주세요.'
     ],
     line:[
       `이건 선 하나 슥 그은 것 같은데요? ${item} 모양이 나오게 곡선을 살려주세요.`,
-      `직선 하나로는 ${item}라고 하기 어려워요.`
+      `직선 하나로는 ${item}${ro} 보기 어려워요.`
     ],
     scribble:[
       `음... 이건 낙서 아닌가요? 이대로는 팔기 힘들겠어요.`,
-      `선이 여기저기로 마구 튀었어요. ${item}로 보긴 어렵겠네요.`
+      `선이 여기저기로 마구 튀었어요. ${item}${ro} 보긴 어렵겠네요.`
     ],
     offtarget:[
       `어라, 도안이랑 전혀 다른 곳에 그리신 것 같아요!`,
@@ -1277,7 +1308,6 @@ function degenerateComment(key,type){
   return arr[Math.floor(Math.random()*arr.length)];
 }
 function commentFor(key,type,s,areaRatio){
-  if(type && type!=='shape') return degenerateComment(key,type);
   return shapeQualityComment(key,s,areaRatio);
 }
 function couponInfo(s){
@@ -1484,7 +1514,7 @@ const contentFrame=$('contentFrame');
 function installLocalPreviewBridge(force){
   if(window.OGOGBridge && !force) return;
   console.warn('[preview only] approved OGOGBridge mock을 불러오지 못했거나 응답이 없어 로컬 프리뷰 브릿지로 대체합니다. 실제 업로드본에서는 이 코드가 개입하지 않습니다.');
-  const state={ remainingCount:4, playable:true, bestScore:0 };
+  const state={ remainingCount:3, playable:true, bestScore:0 };
   window.OGOGBridge={
     login:{ check: async()=>({ ok:true, data:{ isLogin:true, channel:'WEB' } }) },
     participation:{ getState: async()=>({ ok:true, data:{ ...state } }) },
@@ -1524,7 +1554,7 @@ function installLocalPreviewBridge(force){
     },
     navigation:{ openUrl: async(p)=>{ if(p && p.url) window.open(p.url,'_blank'); return { ok:true }; } },
     benefit:{ openLanding: async()=>{ toast('프리뷰: 쿠폰 상세로 이동합니다.'); return { ok:true }; } },
-    ui:{ toast: ({message})=>toast(message) }
+    ui:{}
   };
   window.dispatchEvent(new Event('ogogbridge:ready'));
 }
@@ -1532,8 +1562,47 @@ function installLocalPreviewBridge(force){
 renderMissionList();
 startHeroRotation();
 renderFooter();
-whenBridgeReady(()=>{ bootSession(); bindShareEvents(); });
-setTimeout(installLocalPreviewBridge, 1200);
+
+/* GitHub Pages / 일반 웹 브라우저에서는 사내 OGOGBridge mock이 로드되지 않거나
+   준비 이벤트를 보내지 않을 수 있다. 이 경우 즉시 로컬 프리뷰 브릿지를 설치해
+   메인 그림, 유의사항, 참여 횟수와 시작 버튼이 정상적으로 표시되게 한다. */
+let bridgeBooted=false;
+async function startBridgeSession(){
+  if(bridgeBooted) return;
+  bridgeBooted=true;
+  try{
+    await bootSession();
+    bindShareEvents();
+  }catch(e){
+    console.warn('[boot fallback]', e);
+    installLocalPreviewBridge(true);
+    await bootSession();
+    bindShareEvents();
+  }
+}
+
+const isPublicPreview = /(^|\.)github\.io$/i.test(location.hostname) ||
+  location.protocol === 'file:' ||
+  !/^(dev\.ogog\.kr|.*\.ogog\.kr)$/i.test(location.hostname);
+
+if(isPublicPreview){
+  installLocalPreviewBridge(true);
+  session.remainingCount=3;
+  session.playable=true;
+  session.bestScore=0;
+  renderAttemptsUI();
+  startBridgeSession();
+}else if(window.OGOGBridge){
+  startBridgeSession();
+}else{
+  window.addEventListener('ogogbridge:ready', startBridgeSession, { once:true });
+  setTimeout(()=>{
+    if(!bridgeBooted){
+      installLocalPreviewBridge(true);
+      startBridgeSession();
+    }
+  }, 1500);
+}
 </script>
 </body>
 </html>
